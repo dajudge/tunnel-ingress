@@ -44,8 +44,7 @@ inputs and the chart/script reject the configuration before SSH.
 
 Configuration travels over each SSH connection's stdin and is retained only
 in that batch's remote process memory. It is never shell-evaluated. Keep
-credentials in a Secret; only encrypted SealedSecrets belong in Git. There is no extra Pod,
-container, ConfigMap or provider-specific runtime. Remote batches use GNU
+credentials in a Secret; only encrypted SealedSecrets belong in Git. The requests run in the `remote-ping` container. Remote batches use GNU
 `timeout` from the tunnel host's existing Ubuntu coreutils; no package is added.
 
 The literal `{{SSH_SERVER_IP}}` is replaced with the server endpoint reported by
@@ -79,8 +78,7 @@ timeout, and encrypted keepalive probes every 15 seconds with three unanswered
 probes allowed. An unresponsive connection makes SSH exit; the ping script
 propagates that failure so Kubernetes restarts it under its normal backoff.
 HTTP failures within an otherwise responsive batch remain isolated as before.
-The shared settings also detect dead connections in the one-time tunnel setup;
-no initializer commands change. SSH handshakes now happen once per interval.
+The tunnel manager uses the same SSH settings. Ping SSH handshakes happen once per interval.
 
 The deadline does not stop orphaned loops created by older releases. Inspect
 and stop only those verified old processes through a separately approved cleanup;
@@ -88,7 +86,16 @@ changing the image or removing a Secret does not revoke credentials already in
 those processes. Do not resume credential cleanup until that work and fresh
 scheduled updates are verified.
 
-Publish release 0.0.12 before consuming the fix. The Dockerfile and tunnel
-initializer are unchanged. Replacing the existing Pod reruns that initializer and can briefly interrupt connectivity. Restore the
-previous chart/image through the consuming GitOps repository to roll back,
-keeping its reviewed Secret references and disabled legacy URL input; that replacement can cause another interruption.
+## Recovering after a public host reboot
+
+The tunnel manager configures both ends on startup and checks them every 30
+seconds. It verifies the local WireGuard peer and checks the public host's
+WireGuard address, peer, listen port, IPv4 forwarding, and configured NAT rules
+over SSH. A missing setting makes the pod unready and triggers tunnel setup
+again. If the SSH check itself fails, the manager waits and checks again before
+changing the tunnel. This check covers tunnel configuration. Application health
+and the HTTP keep-alive requests run independently.
+
+The chart uses the Kubernetes Recreate strategy because both pod versions would
+configure the same public host. Publish the matching image before consuming the
+chart. Deployment and rollback replace the pod and briefly interrupt ingress.
