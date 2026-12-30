@@ -1,4 +1,4 @@
-#!/bin/sh
+#! /bin/sh
 set -eu
 
 forwarding_rules() {
@@ -24,34 +24,32 @@ check_tunnel() {
     forwarding_rules -C
 }
 
-if [ "$1" = check ]; then
+if [ "${1:-setup}" = check ]; then
   check_tunnel >/dev/null || exit 42
   exit 0
 fi
-[ "$1" = setup ] || exit 2
+[ "${1:-setup}" = setup ] || exit 2
 
-for tool in wg ip iptables; do
-  case "$tool" in
-    wg) package=wireguard-tools ;;
-    ip) package=iproute2 ;;
-    iptables) package=iptables ;;
-  esac
-  command -v "$tool" >/dev/null || (apt update && apt install -y "$package")
-done
+echo "Installing external wireguard..."
+which wg > /dev/null 2>&1 || (apt update && apt install -y wireguard-tools)
+which ip > /dev/null 2>&1 || (apt update && apt install -y iproute2)
+which iptables > /dev/null 2>&1 || (apt update && apt install -y iptables)
 
-echo "Configuring external WireGuard"
-if ip link show dev wg0 >/dev/null 2>&1; then
+if ip link show wg0 > /dev/null 2>&1; then
   ip link delete dev wg0
 fi
+
+echo "Configuring external wireguard..."
 umask 077
 rm -rf /tmp/wg/
 mkdir -p /tmp/wg/
 wg genkey > /tmp/wg/private-key
 wg pubkey < /tmp/wg/private-key > /tmp/wg/public-key
 ip link add dev wg0 type wireguard
-ip address add dev wg0 "$EXTERNAL_PRIVATE_IP/24"
-wg set wg0 listen-port 51820 private-key /tmp/wg/private-key
-wg set wg0 peer "$INTERNAL_PUBKEY" allowed-ips "$INTERNAL_PRIVATE_IP/32"
+ip address add dev wg0 "${EXTERNAL_PRIVATE_IP}/24"
+wg set wg0 listen-port 51820
+wg set wg0 private-key /tmp/wg/private-key
+wg set wg0 peer "$INTERNAL_PUBKEY" allowed-ips ${INTERNAL_PRIVATE_IP}/32
 ip link set up dev wg0
 
 echo "Configuring external forwarding"
@@ -64,4 +62,5 @@ for path in PREROUTING POSTROUTING; do
   chain=TUNNEL-$path
   iptables -w -t nat -C "$path" -j "$chain" 2>/dev/null || iptables -w -t nat -I "$path" -j "$chain"
 done
-printf '1\n' > /proc/sys/net/ipv4/ip_forward
+echo "Enabling external ip forwarding..."
+echo 1 > /proc/sys/net/ipv4/ip_forward

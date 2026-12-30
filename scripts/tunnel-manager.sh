@@ -16,29 +16,26 @@ check_tunnel() {
   remote "$config timeout 15s sh -s -- check" < "$SCRIPT_DIR/external-setup.sh"
 }
 
-needs_setup=true
 while :; do
-  if "$needs_setup"; then
-    echo "Configuring tunnel"
-    if ! "$SCRIPT_DIR/tunnel-setup.sh"; then
-      echo "Tunnel setup failed, retrying in 30 seconds" >&2
-      sleep 30
-      continue
-    fi
-    needs_setup=false
-  fi
+  echo "Configuring tunnel"
+  until "$SCRIPT_DIR/tunnel-setup.sh"; do
+    echo "Tunnel setup failed, retrying in 30 seconds" >&2
+    sleep 30
+  done
 
-  if check_tunnel; then
-    touch "$ready_file"
-  else
-    status=$?
-    rm -f "$ready_file"
-    if [[ "$status" == 42 ]]; then
-      echo "Tunnel configuration is missing or changed, rebuilding" >&2
-      needs_setup=true
+  while :; do
+    if check_tunnel; then
+      touch "$ready_file"
     else
+      status=$?
+      rm -f "$ready_file"
+      if [[ "$status" == 42 ]]; then
+        echo "Tunnel configuration is missing or changed, rebuilding" >&2
+        sleep 30
+        break
+      fi
       echo "Unable to check tunnel configuration (exit $status), retrying" >&2
     fi
-  fi
-  sleep 30
+    sleep 30
+  done
 done

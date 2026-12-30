@@ -9,8 +9,7 @@ echo "  EXTERNAL_PRIVATE_IP: ${EXTERNAL_PRIVATE_IP}"
 echo "  HOST: ${HOST}"
 echo "  PORTS: ${PORTS}"
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-source "${SCRIPT_DIR}/ssh-access.sh"
+source /scripts/ssh-access.sh
 
 rm -rf /tmp/wg/
 mkdir -p /tmp/wg/
@@ -20,7 +19,7 @@ INTERNAL_PUBKEY="$(cat /tmp/wg/public-key)"
 
 printf -v config 'PORTS=%q INTERNAL_PRIVATE_IP=%q EXTERNAL_PRIVATE_IP=%q INTERNAL_PUBKEY=%q' \
   "$PORTS" "$INTERNAL_PRIVATE_IP" "$EXTERNAL_PRIVATE_IP" "$INTERNAL_PUBKEY"
-remote "$config sh -s -- setup" < "$SCRIPT_DIR/external-setup.sh"
+remote "$config sh -s -- setup" < /scripts/external-setup.sh
 
 EXTERNAL_PUBKEY="$(remote "cat /tmp/wg/public-key")"
 

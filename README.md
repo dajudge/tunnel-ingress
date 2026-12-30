@@ -44,7 +44,8 @@ inputs and the chart/script reject the configuration before SSH.
 
 Configuration travels over each SSH connection's stdin and is retained only
 in that batch's remote process memory. It is never shell-evaluated. Keep
-credentials in a Secret; only encrypted SealedSecrets belong in Git. The requests run in the `remote-ping` container. Remote batches use GNU
+credentials in a Secret; only encrypted SealedSecrets belong in Git. There is no extra Pod,
+container, ConfigMap or provider-specific runtime. Remote batches use GNU
 `timeout` from the tunnel host's existing Ubuntu coreutils; no package is added.
 
 The literal `{{SSH_SERVER_IP}}` is replaced with the server endpoint reported by
@@ -88,14 +89,10 @@ scheduled updates are verified.
 
 ## Recovering after a public host reboot
 
-The tunnel manager configures both ends on startup and checks them every 30
-seconds. It verifies the local WireGuard peer and checks the public host's
-WireGuard address, peer, listen port, IPv4 forwarding, and configured NAT rules
-over SSH. A missing setting makes the pod unready and triggers tunnel setup
-again. If the SSH check itself fails, the manager waits and checks again before
-changing the tunnel. This check covers tunnel configuration. Application health
-and the HTTP keep-alive requests run independently.
+The tunnel manager checks WireGuard and the public host's forwarding rules every
+30 seconds. Missing configuration makes the pod unready and reruns setup on both
+ends. SSH failures make the pod unready and trigger another check.
 
-The chart uses the Kubernetes Recreate strategy because both pod versions would
-configure the same public host. Publish the matching image before consuming the
-chart. Deployment and rollback replace the pod and briefly interrupt ingress.
+The chart uses the Recreate strategy because both pod versions would configure
+the same public host. Publish the matching image before rollout. Deployment and
+rollback briefly interrupt ingress.
