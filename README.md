@@ -79,8 +79,7 @@ timeout, and encrypted keepalive probes every 15 seconds with three unanswered
 probes allowed. An unresponsive connection makes SSH exit; the ping script
 propagates that failure so Kubernetes restarts it under its normal backoff.
 HTTP failures within an otherwise responsive batch remain isolated as before.
-The shared settings also detect dead connections in the one-time tunnel setup;
-no initializer commands change. SSH handshakes now happen once per interval.
+The tunnel manager uses the same SSH settings. Ping SSH handshakes happen once per interval.
 
 The deadline does not stop orphaned loops created by older releases. Inspect
 and stop only those verified old processes through a separately approved cleanup;
@@ -88,7 +87,12 @@ changing the image or removing a Secret does not revoke credentials already in
 those processes. Do not resume credential cleanup until that work and fresh
 scheduled updates are verified.
 
-Publish release 0.0.12 before consuming the fix. The Dockerfile and tunnel
-initializer are unchanged. Replacing the existing Pod reruns that initializer and can briefly interrupt connectivity. Restore the
-previous chart/image through the consuming GitOps repository to roll back,
-keeping its reviewed Secret references and disabled legacy URL input; that replacement can cause another interruption.
+## Recovering after a public host reboot
+
+The tunnel manager checks WireGuard and the public host's forwarding rules every
+30 seconds. Missing configuration makes the pod unready and reruns setup on both
+ends. SSH failures make the pod unready and trigger another check.
+
+The chart uses the Recreate strategy because both pod versions would configure
+the same public host. Publish the matching image before rollout. Deployment and
+rollback briefly interrupt ingress.

@@ -22,3 +22,5 @@ jobs:
         run: for script in scripts/*.sh; do bash -n "$script"; done
       - name: Test generic HTTP pings against local fixtures
         run: python3 -B tests/test-ping.py
+      - name: Test tunnel recovery after forwarding state is lost
+        run: python3 -B tests/test-recovery.py

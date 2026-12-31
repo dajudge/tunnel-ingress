@@ -268,15 +268,19 @@ def contracts():
     enabled, output = render('--set', 'pingConfigSecret.name=http-pings')
     assert len(baseline) == len(enabled) == 1
     pod = enabled[0]['spec']['template']['spec']
-    assert len(pod['containers']) == 1 and pod['containers'][0]['name'] == 'remote-ping'
-    added = pod['containers'][0]['env'].pop()
+    manager, ping = pod['containers']
+    assert manager['name'] == 'tunnel-manager'
+    assert ping['name'] == 'remote-ping'
+    assert enabled[0]['spec']['strategy']['type'] == 'Recreate'
+    assert manager['readinessProbe']['exec']['command'] == ['test', '-f', '/tmp/tunnel-ready']
+    added = ping['env'].pop()
     assert added == {'name': 'PING_CONFIG', 'valueFrom': {'secretKeyRef': {'name': 'http-pings', 'key': 'config'}}}
     assert enabled == baseline, 'Only an optional generic Secret reference may change the existing pod'
     assert not any(d['kind'] != 'Deployment' for d in enabled)
     config_only, config_output = render('--set', 'pingConfigSecret.name=http-pings', '--set', 'pingSecret.name=')
     dual, _ = render('--set', 'pingConfigSecret.name=http-pings')
     expected = copy.deepcopy(dual)
-    c = expected[0]['spec']['template']['spec']['containers'][0]
+    c = expected[0]['spec']['template']['spec']['containers'][1]
     c['env'] = [e for e in c['env'] if e['name'] != 'PING_URL']
     assert config_only == expected, 'Config-only must remove only the legacy URL environment input'
     invalid = subprocess.run(['helm', 'template', 'test', str(ROOT / 'helm'), '--set', 'pingSecret.name='], capture_output=True, text=True)
@@ -284,7 +288,7 @@ def contracts():
     subprocess.run(['kubeconform', '-strict', '-summary', '-'], input=config_output, text=True, check=True)
     chart = documents((ROOT / 'helm/Chart.yaml').read_text())[0]
     values = documents((ROOT / 'helm/values.yaml').read_text())[0]
-    assert str(chart['version']) == str(chart['appVersion']) == str(values['tag']) == '0.0.12'
+    assert str(chart['version']) == str(chart['appVersion']) == str(values['tag']) == '0.0.13'
     subprocess.run(['helm', 'lint', str(ROOT / 'helm')], check=True)
     subprocess.run(['kubeconform', '-strict', '-summary', '-'], input=output, text=True, check=True)
     print('Passed: generic curl requests, legacy URL compatibility, method/body/header isolation, no provider-specific runtime.')

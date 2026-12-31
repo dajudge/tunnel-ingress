@@ -17,6 +17,8 @@ metadata:
     app: tunnel-ingress
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: tunnel-ingress
@@ -30,15 +32,19 @@ spec:
           secret:
             secretName: ssh-key
             defaultMode: 0400
-      initContainers:
-        - name: tunnel-setup
+      containers:
+        - name: tunnel-manager
           image: dajudge/tunnel-ingress:{{ .Values.tag }}
           volumeMounts:
             - name: ssh-key
               mountPath: /ssh-key/
           securityContext:
             privileged: true
-          command: ["/scripts/tunnel-setup.sh"]
+          command: ["/scripts/tunnel-manager.sh"]
+          readinessProbe:
+            exec:
+              command: ["test", "-f", "/tmp/tunnel-ready"]
+            periodSeconds: 5
           env:
             - name: INTERNAL_PRIVATE_IP
               value: {{ .Values.internalPrivateIp }}
@@ -48,7 +54,6 @@ spec:
               value: '{{- include "ports.list" . | trimSuffix "," }}'
             - name: HOST
               value: {{ .Values.host }}
-      containers:
         - name: remote-ping
           image: dajudge/tunnel-ingress:{{ .Values.tag }}
           volumeMounts:
